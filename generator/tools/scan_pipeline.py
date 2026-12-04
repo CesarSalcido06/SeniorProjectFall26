@@ -45,6 +45,12 @@ import scan_hull
 
 # Depth maps above this size don't reliably fit in the 3060's 12 GB
 DENSE_MAX_SIDE = 2000
+# A piece whose outline spans less than this share of the photo counts as small. Shrinking the whole photo down to
+# DENSE_MAX_SIDE would throw away most of its pixels, so the depth step works on full-size crops around it instead.
+SMALL_PIECE_SHARE = 0.3
+# Crops are this many times the piece's size, so there's table around it for finding the table plane
+CROP_MARGIN = 3.0
+MIN_CROP_SIDE = 1000
 MAX_FACES = 150_000
 MIN_PHOTOS = 8
 
@@ -114,7 +120,7 @@ def solve_cameras(images: Path, work: Path, name: str = "", masks: Path | None =
     sparse.mkdir(exist_ok=True)
 
     extraction = pycolmap.FeatureExtractionOptions()
-    extraction.max_image_size = 3200
+    extraction.max_image_size = 4096  # full size for phone photos, which matters most for small pieces
     extraction.sift.max_num_features = 20000
     # Lower than the default, so low-contrast surfaces like a plain table or plastic still give features
     extraction.sift.peak_threshold = 0.002
@@ -138,12 +144,76 @@ def solve_cameras(images: Path, work: Path, name: str = "", masks: Path | None =
     return solved[best_id], sparse / str(best_id)
 
 
-def build_point_cloud(sparse: Path, images: Path, work: Path) -> Path:
+def piece_share(views: list) -> float:
+    """How much of the photo the piece spans, as the middle value over all photos (longest outline side / photo side)."""
+    shares = []
+    for view in views:
+        rows, columns = np.nonzero(view.outline)
+        if len(rows):
+            shares.append(max(np.ptp(rows) + 1, np.ptp(columns) + 1) / max(view.outline.shape))
+    return float(np.median(shares)) if shares else 1.0
+
+
+def crop_around_piece(dense: Path, piece_points: np.ndarray) -> int:
+    """Cuts each undistorted photo down to the area around the piece, at full resolution, and fixes up the cameras.
+
+    The depth step can only handle about DENSE_MAX_SIDE pixels per photo. For a small piece it's far better to spend
+    those on a crop around the piece than on a shrunk copy of the whole photo. Each crop moves the photo's center
+    point, so every photo gets its own camera. Poses and 3D points don't change, so everything after this works
+    the same way. Returns how many photos were cropped.
+    """
+    old = pycolmap.Reconstruction(dense / "sparse")
+    new = pycolmap.Reconstruction()
+    cropped = 0
+    for image_id, image in old.images.items():
+        camera = old.cameras[image.camera_id]
+        fx, fy, cx, cy = camera.params
+        left, top, width, height = 0, 0, camera.width, camera.height
+        if image.has_pose:
+            in_camera = piece_points @ image.cam_from_world().matrix()[:3, :3].T + image.cam_from_world().matrix()[:3, 3]
+            in_camera = in_camera[in_camera[:, 2] > 1e-9]
+            if len(in_camera):
+                columns = fx * in_camera[:, 0] / in_camera[:, 2] + cx
+                rows = fy * in_camera[:, 1] / in_camera[:, 2] + cy
+                size = max(np.ptp(columns), np.ptp(rows))
+                side = int(min(DENSE_MAX_SIDE, max(size * CROP_MARGIN, MIN_CROP_SIDE)))
+                width, height = min(side, camera.width), min(side, camera.height)
+                # Centered on the piece, but slid back inside the photo when it's near an edge
+                left = int(np.clip(np.median(columns) - width / 2, 0, camera.width - width))
+                top = int(np.clip(np.median(rows) - height / 2, 0, camera.height - height))
+        if (width, height) != (camera.width, camera.height):
+            path = dense / "images" / image.name
+            with Image.open(path) as photo:
+                photo.crop((left, top, left + width, top + height)).save(path, quality=95)
+            cropped += 1
+        new_camera = pycolmap.Camera(
+            model="PINHOLE", width=width, height=height, params=[fx, fy, cx - left, cy - top], camera_id=image_id,
+        )
+        new.add_camera_with_trivial_rig(new_camera)
+        keypoints = np.array([point.xy for point in image.points2D], dtype=np.float64).reshape(-1, 2) - [left, top]
+        new_image = pycolmap.Image(name=image.name, keypoints=keypoints, camera_id=image_id, image_id=image_id)
+        if image.has_pose:
+            new.add_image_with_trivial_frame(new_image, image.cam_from_world())
+        else:
+            new.add_image_with_trivial_frame(new_image)
+    # The depth step reads its depth range off the sparse points, so they come along with the same tracks
+    for point in old.points3D.values():
+        new.add_point3D(point.xyz, point.track, point.color)
+    new.write(dense / "sparse")
+    return cropped
+
+
+def build_point_cloud(sparse: Path, images: Path, work: Path, piece_points: np.ndarray | None = None) -> Path:
+    """Depth map per photo, merged into one point cloud. Given piece_points (a small piece), works on crops around it."""
     dense = work / "dense"
     say(42, "preparing photos")
     undistort = pycolmap.UndistortCameraOptions()
-    undistort.max_image_size = DENSE_MAX_SIDE
+    # Full size when cropping afterwards, otherwise shrunk to what the depth step can handle
+    undistort.max_image_size = 10000 if piece_points is not None else DENSE_MAX_SIDE
     pycolmap.undistort_images(dense, sparse, images, undistort_options=undistort)
+    if piece_points is not None:
+        cropped = crop_around_piece(dense, piece_points)
+        print(f"small piece: cropped {cropped} photos around it at full resolution", flush=True)
 
     say(45, "computing depth (slowest step)")
     stereo = pycolmap.PatchMatchOptions()
@@ -429,6 +499,35 @@ ESTIMATE_REASONS = {
 }
 
 
+# Below this share of the photo (longest outline side / photo side) the piece is too small to measure well
+TINY_PIECE_SHARE = 0.2
+ENOUGH_PHOTOS = 20
+
+
+def outline_share(outlines: Path) -> float | None:
+    """Middle value over the photos of how much of the photo the piece spans, read straight off the outlines."""
+    shares = []
+    for mask in outlines.glob("*/*.png"):
+        outline = np.asarray(Image.open(mask)) > 128
+        rows, columns = np.nonzero(outline)
+        if len(rows):
+            shares.append(max(np.ptp(rows) + 1, np.ptp(columns) + 1) / max(outline.shape))
+    return float(np.median(shares)) if shares else None
+
+
+def photo_tips(total: int, share: float | None) -> list[str]:
+    """What to change next time, based on what's wrong with these photos in particular."""
+    tips = []
+    if total < ENOUGH_PHOTOS:
+        tips.append(f"Only {total} photos: take 30 to 50, in three circles (low, middle, high) so each overlaps the last.")
+    if share is not None and share < TINY_PIECE_SHARE:
+        tips.append(
+            f"The piece only spans about {share:.0%} of each photo. Get closer, or zoom to 2x and keep it there, "
+            "so it fills about a third of the frame."
+        )
+    return tips
+
+
 def pick_estimate_photo(work: Path, outlines: Path, images: Path) -> str:
     """The clearest side-on photo for the AI model: the whole piece in frame, big, and with its longest outline."""
     best_name, best_score = None, -1.0
@@ -458,6 +557,9 @@ def run(photos: Path, work: Path, longest_mm: float | None, ai_python: str, ai_d
         raise ScanFailed(f"A scan needs at least {MIN_PHOTOS} photos ({total} uploaded); 30 to 50 works best.")
 
     outlines = find_outlines(images, work, ai_python)
+    share = outline_share(outlines)
+    tips = photo_tips(total, share)
+    print(f"piece spans {share if share is None else round(share, 3)} of the photos; tips: {tips}", flush=True)
     check = measurable_solve(images, work, outlines)
     if not check["usable"]:
         solved = check.get("solve")
@@ -466,7 +568,9 @@ def run(photos: Path, work: Path, longest_mm: float | None, ai_python: str, ai_d
             "photos_uploaded": total,
             "photos_used": 1,  # the AI model only gets the one photo
             "photos_lined_up": solved[0].num_reg_images() if solved else 0,
-            "estimate_reason": ESTIMATE_REASONS[check["reason"]],
+            # The specific tips first: they say what went wrong with these photos, the reason only what usually does
+            "estimate_reason": " ".join(tips + [ESTIMATE_REASONS[check["reason"]]]),
+            "piece_share": share,
             "estimate_photo": pick_estimate_photo(work, outlines, images),
             "outline_agreement": round(check["agreement"], 3),
             "scaled_from_mm": longest_mm,
@@ -480,10 +584,14 @@ def run(photos: Path, work: Path, longest_mm: float | None, ai_python: str, ai_d
     views = check["views"]
     rough = scan_hull.carve(views, passes=scan_hull.FAST_PASSES)
     object_size = float(np.linalg.norm(np.ptp(rough.points(), axis=0)))
-    cloud_file = build_point_cloud(sparse, images, work)
+    share = piece_share(views)
+    small = share < SMALL_PIECE_SHARE
+    print(f"piece spans {share:.0%} of the photos{' (small: cropping for the depth step)' if small else ''}", flush=True)
+    cloud_file = build_point_cloud(sparse, images, work, rough.points() if small else None)
     warnings: list[str] = []
     if check["dropped"]:
         warnings.append(f"{len(check['dropped'])} photo(s) didn't agree with the rest and weren't used for the shape.")
+    warnings.extend(tips)
     depth_stats = None
     if ai_depth:
         cloud_file, depth_stats = add_ai_depth(cloud_file, work, ai_python, views, object_size, warnings)

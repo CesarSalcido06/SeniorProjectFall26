@@ -74,7 +74,9 @@ def use_estimate(work: Path, ai_model: Path) -> dict:
             stdout=log, stderr=subprocess.STDOUT, timeout=TIMEOUT_SECONDS,
         )
     if done.returncode != 0:
-        raise ScanError(f"Finishing the AI model crashed (exit {done.returncode}); see {work / 'fill.log'}")
+        # A check that turned the AI model down prints "ERROR <message for the user>"; pass that on as is
+        said = [line[6:] for line in (work / "fill.log").read_text(errors="replace").splitlines() if line.startswith("ERROR ")]
+        raise ScanError(said[-1] if said else f"Finishing the AI model crashed (exit {done.returncode}); see {work / 'fill.log'}")
     return json.loads((work / "report.json").read_text())
 
 

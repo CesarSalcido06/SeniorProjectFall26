@@ -55,6 +55,10 @@ A finished job has `scan.report`, including `mode`, `size_mm` (read off the fini
 
 `mode` is `measured` when the photos go around the piece and its outlines agree. It's `estimate` when they don't, for example because the piece was turned instead of the phone: the model is then an AI guess from one photo, `estimate_reason` says why, and only `longest_mm` is real. With `ai_fill` off, that case fails with the same reason instead.
 
+`estimate_reason` starts with tips specific to the photos, such as too few photos (under 20) or the piece spanning less than 20% of the frame (`piece_share`). A measured scan lists the same tips in `warnings`. Before an estimate is handed back, its shape is checked against the photo outlines: if no view of the AI model could look as round, or as thin, as the piece does in the photos, the job fails with that explanation instead of returning a wrong model.
+
+Small pieces (spanning under 30% of the photos) are measured from full-resolution crops around the piece instead of shrunk whole photos, which gives the depth step several times more pixels on the piece.
+
 Files with `kind: "model"` are the model to import. Files with `kind: "scan_view"` are for looking at it, not importing: `model_sources.glb` (colored by source) and `model_measured.glb` (measured points only).
 
 ### `GET /api/jobs?status=done&limit=100` — list jobs (newest first)

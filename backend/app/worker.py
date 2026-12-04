@@ -65,7 +65,10 @@ class Worker:
                 raise  # server shutting down; the job resumes on next start
             except Exception as exc:
                 traceback.print_exc()
-                self.store.update(job_id, status="failed", error=f"{type(exc).__name__}: {exc}")
+                # MeshyError messages are written for the person scanning, so they're shown as is. Anything else is
+                # a bug, and the error's type helps track it down.
+                message = str(exc) if isinstance(exc, MeshyError) else f"{type(exc).__name__}: {exc}"
+                self.store.update(job_id, status="failed", error=message)
 
     async def _process(self, job_id: str) -> None:
         job = self.store.get(job_id)

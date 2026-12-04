@@ -25,7 +25,7 @@ import numpy as np
 import pycolmap
 import trimesh
 from PIL import Image
-from scipy.spatial import cKDTree
+from scipy.spatial import ConvexHull, cKDTree
 
 from scan_pipeline import AI_FILL, OUTLINE, ScanFailed, build_mesh, export_models, measure_final, read_cloud, write_cloud  # noqa: F401
 
@@ -348,12 +348,103 @@ def merge(work: Path, ai_file: Path) -> dict:
     return report
 
 
+# How far the AI model's roundest or flattest view may miss the photos' outlines (short side / long side) before the
+# guess counts as the wrong shape. Outlines are only off by a few pixels, so 0.1 leaves room for that and perspective.
+# Checked against the earlier bottle, teardrop and box scans (all pass) and the 3 mm button (caught).
+SHAPE_SLACK = 0.1
+
+
+def roundness(points: np.ndarray) -> float:
+    """Short side over long side of the smallest rectangle around some 2D points, at any angle.
+
+    1 means as wide as it is long (a coin from above), near 0 means a thin sliver (the same coin edge-on).
+    """
+    if len(points) < 3 or np.ptp(points, axis=0).min() == 0:
+        return 0.0
+    try:
+        hull = points[ConvexHull(points).vertices]
+    except Exception:
+        return 0.0
+    best_area, best = np.inf, 0.0
+    # The smallest rectangle always has one side along an edge of the hull
+    for edge in np.diff(np.vstack([hull, hull[:1]]), axis=0):
+        length = np.linalg.norm(edge)
+        if length == 0:
+            continue
+        along = edge / length
+        turned = hull @ np.array([along, [-along[1], along[0]]]).T
+        sides = np.ptp(turned, axis=0)
+        if sides[0] * sides[1] < best_area:
+            best_area, best = sides[0] * sides[1], sides.min() / sides.max()
+    return float(best)
+
+
+def outline_roundness(outlines: Path) -> list[float]:
+    """Roundness of the piece in each photo, leaving out photos where the frame cuts it off."""
+    values = []
+    for mask in sorted(outlines.glob("*/*.png")):
+        outline = np.asarray(Image.open(mask)) > 128
+        rows, columns = np.nonzero(outline)
+        if len(rows) < 200:
+            continue
+        margin = int(min(outline.shape) * 0.01)
+        if rows.min() <= margin or columns.min() <= margin or rows.max() >= outline.shape[0] - margin or columns.max() >= outline.shape[1] - margin:
+            continue
+        edge = outline ^ np.pad(outline[1:-1, 1:-1] & outline[:-2, 1:-1] & outline[2:, 1:-1] & outline[1:-1, :-2] & outline[1:-1, 2:], 1)
+        rows, columns = np.nonzero(edge)
+        values.append(roundness(np.stack([columns, rows], axis=1).astype(np.float64)))
+    return values
+
+
+def model_roundness_range(vertices: np.ndarray, directions: int = 400) -> tuple[float, float]:
+    """The flattest and roundest the model can look, over views from all around it."""
+    points = vertices[np.random.default_rng(0).choice(len(vertices), min(len(vertices), 4000), replace=False)]
+    points = points - points.mean(axis=0)
+    # Evenly spread directions on half a sphere (a view from the other side has the same outline)
+    index = np.arange(directions) + 0.5
+    height = index / directions
+    angle = np.pi * (1 + 5**0.5) * index
+    ring = np.sqrt(1 - height**2)
+    values = []
+    for view in np.stack([ring * np.cos(angle), ring * np.sin(angle), height], axis=1):
+        side = np.cross(view, [0.0, 0.0, 1.0] if abs(view[2]) < 0.9 else [1.0, 0.0, 0.0])
+        side /= np.linalg.norm(side)
+        up = np.cross(view, side)
+        values.append(roundness(points @ np.stack([side, up], axis=1)))
+    return min(values), max(values)
+
+
+def check_guess_matches_photos(model: trimesh.Trimesh, outlines: Path) -> str | None:
+    """Says what's wrong if no view of the AI model could give the outlines in the photos, otherwise None.
+
+    For example, photos from above show a round button, but the AI made a thin stick, which never looks round from
+    any side. Sizing that stick from the typed measurement would give a model with nothing in common with the piece.
+    """
+    seen = sorted(outline_roundness(outlines))
+    if not seen:
+        return None
+    # With 4 or more photos, one bad outline (a shadow, a bit of background) can't decide it on its own
+    lowest, highest = (seen[1], seen[-2]) if len(seen) >= 4 else (seen[0], seen[-1])
+    flattest, roundest = model_roundness_range(np.asarray(model.vertices))
+    print(f"shape check: photos {lowest:.2f}-{highest:.2f}, AI model can look {flattest:.2f}-{roundest:.2f}", flush=True)
+    if highest > roundest + SHAPE_SLACK:
+        return ("In some photos the piece is close to round (as wide as it is long), but from every side the AI's "
+                "guess looks much longer than it is wide, so the guess is the wrong shape.")
+    if lowest < flattest - SHAPE_SLACK:
+        return ("In some photos the piece looks thin or flat, but from every side the AI's guess looks much rounder, "
+                "so the guess is the wrong shape.")
+    return None
+
+
 def estimate(work: Path, ai_file: Path) -> dict:
     """The scan couldn't be measured, so the AI model is the result. Only the typed measurement is real."""
     report_path = work / "report.json"
     report = json.loads(report_path.read_text())
     loaded = trimesh.load(ai_file, process=False)
     model = loaded.to_geometry() if isinstance(loaded, trimesh.Scene) else loaded
+    problem = check_guess_matches_photos(model, work / "outlines")
+    if problem:
+        raise ScanFailed(f"No model this time. {problem} {report.get('estimate_reason', '')}".strip())
     # Stand it on y=0, centered, like a measured scan
     low, high = model.bounds
     model.apply_translation([-(low[0] + high[0]) / 2, -low[1], -(low[2] + high[2]) / 2])

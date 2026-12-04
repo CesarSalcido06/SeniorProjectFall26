@@ -243,13 +243,21 @@ async function shrink(file) {
   }
 }
 
-async function ensureScan() {
-  if (scanId) return scanId;
-  const res = await fetch('/api/scans', { method: 'POST' });
-  if (!res.ok) throw new Error((await res.json()).detail || 'Could not start a scan');
-  scanId = (await res.json()).id;
-  remember.set('scan-id', scanId);
-  return scanId;
+// Two uploads start at once, so both used to see no scan and each made its own,
+// splitting the photos across two scans. Now they share the one request.
+let scanStarting = null;
+function ensureScan() {
+  if (scanId) return Promise.resolve(scanId);
+  if (!scanStarting) {
+    scanStarting = (async () => {
+      const res = await fetch('/api/scans', { method: 'POST' });
+      if (!res.ok) throw new Error((await res.json()).detail || 'Could not start a scan');
+      scanId = (await res.json()).id;
+      remember.set('scan-id', scanId);
+      return scanId;
+    })().finally(() => { scanStarting = null; });
+  }
+  return scanStarting;
 }
 
 function addShot(file) {
@@ -325,11 +333,26 @@ function clearScan() {
 $('shoot').onchange = (e) => { for (const f of e.target.files) addShot(f); e.target.value = ''; };
 $('library').onchange = (e) => { for (const f of e.target.files) addShot(f); e.target.value = ''; };
 
+// Things we can spot before the scan runs, so nobody waits 15 minutes to hear about them
+function scanProblems(longest, checkSide) {
+  const problems = [];
+  const done = shots.filter((s) => s.state === 'done');
+  if (done.length < 20) {
+    problems.push(`Only ${done.length} photos. Scans work best with 30 to 50, in three circles (low, middle and high) with each shot overlapping the last by about two thirds. With fewer, the photos often can't be lined up and you only get an AI guess.`);
+  }
+  const blurry = done.filter((s) => s.el.classList.contains('blurry')).length;
+  if (blurry > done.length / 4) problems.push(`${blurry} of the photos look blurry. Hold still, or add light.`);
+  if (longest > 0 && checkSide > longest) problems.push(`The second side (${checkSide} mm) is longer than the "longest side" (${longest} mm). Swap them, or measure again.`);
+  return problems;
+}
+
 $('startScan').onclick = async () => {
   const body = new FormData();
   const longest = parseFloat($('longest').value);
   if (longest > 0) body.append('longest_mm', longest);
   const checkSide = parseFloat($('checkSide').value);
+  const problems = scanProblems(longest, checkSide);
+  if (problems.length && !confirm(`Before you start:\n\n• ${problems.join('\n\n• ')}\n\nStart the scan anyway?`)) return;
   if (longest > 0 && checkSide > 0) body.append('check_mm', checkSide);
   body.append('ai_depth', $('aiDepth').checked);
   body.append('ai_fill', $('aiFill').checked);
