@@ -157,13 +157,27 @@ firebase emulators:start
 Wait for `✔ All emulators ready!`. The first run downloads the emulators (about a minute).
 
 **Terminal 2: the backend**
+
+These run the project's own Python in `.venv` directly, so they work whether or not the venv is activated.
+
+Mac and Linux:
 ```bash
 cd SeniorProjectFall26/backend
-# activate the venv first: Windows .venv\Scripts\Activate.ps1   Mac and Linux: source .venv/bin/activate
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
+
+Windows (PowerShell):
+```powershell
+cd SeniorProjectFall26\backend
+.venv\Scripts\python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
 Look for the line `Firebase: linked to senior-project-7c405 (emulators)`. If it isn't there,
 `FIREBASE_PROJECT_ID` isn't set in `backend/.env`.
+
+If it says `No module named uvicorn`, either you typed plain `python` (that's the system's Python, which
+doesn't have the backend's packages) or the install in section 3 didn't finish. Run section 3 again and
+make sure it ends without errors; the install script ends with `Done` and a test count like `32 passed`.
 
 **Now open:**
 
@@ -277,7 +291,7 @@ To test the deployed page against your local emulators, or a local page against 
 | Job stays on **uploaded** | The backend isn't running, isn't linked (no `Firebase: linked` line), or points at the other Firebase (emulators vs live) |
 | Job **rejected** | The photo failed the quality check; the reason is shown. Tick *Skip blur/lighting check* to override |
 | `permission-denied` in the browser console | The security rules refused a write. Check the fields against `firestore.rules` |
-| Backend: `ModuleNotFoundError: firebase_admin` | Activate the venv, then `pip install -r requirements.txt` |
+| Backend: `No module named uvicorn` or `ModuleNotFoundError: firebase_admin` | Start it with `.venv/bin/python` (Windows `.venv\Scripts\python`), not plain `python`. Still there? The install didn't finish: run section 3 again (Linux: `install/linux.sh --no-generator`) |
 | Backend: `DefaultCredentialsError` | `FIREBASE_EMULATORS=false` but no `FIREBASE_CREDENTIALS`. For local work set `FIREBASE_EMULATORS=true` |
 | Live site: model doesn't show, but the links work | Storage CORS isn't set (section 7, step 4) |
 
