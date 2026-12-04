@@ -29,7 +29,9 @@ for candidate in python3.12 python3.11 python3.10 python3; do
   fi
 done
 if [ -z "$PYTHON" ]; then
-  echo "Python 3.10 or newer is needed. On Ubuntu/Debian: sudo apt install python3 python3-venv python3-pip"
+  echo "Python 3.10 or newer is needed."
+  echo "  Fedora:        sudo dnf install python3"
+  echo "  Ubuntu/Debian: sudo apt install python3 python3-venv python3-pip"
   exit 1
 fi
 say "Using $($PYTHON --version) at $(command -v "$PYTHON")"

@@ -99,14 +99,15 @@ overwrites one you've edited), and runs the tests to check the install. Running 
 
 | System | Command | What you get |
 |---|---|---|
-| **Linux** | `install/linux.sh` | Backend. If an NVIDIA GPU is found it asks whether to also build the generator (or pass `--generator` / `--no-generator`). |
+| **Linux** (Fedora, Ubuntu and others) | `install/linux.sh` | Backend. If an NVIDIA GPU is found it asks whether to also build the generator (or pass `--generator` / `--no-generator`). |
 | **Windows** | `powershell -ExecutionPolicy Bypass -File install\windows.ps1` | Backend in mock mode. Add `-Generator` to build the generator inside WSL2, or `-GeneratorUrl http://<GPU PC's IP>:8100` to use another computer's. |
 | **macOS** | `install/mac.sh` | Backend in mock mode. Add `--generator-url http://<GPU PC's IP>:8100` to send work to a Linux or Windows PC that runs the generator. |
 
 Before you start, install Python 3.10 or newer and Git. On macOS, get Python from
 [python.org](https://www.python.org/downloads/macos/) or with `brew install python@3.12`, because the one
 that comes with macOS is too old. On Windows, use [python.org](https://www.python.org/downloads/windows/)
-or `winget install Python.Python.3.12`. The generator build itself is [`generator/setup.sh`](generator/setup.sh),
+or `winget install Python.Python.3.12`. On Fedora, `sudo dnf install python3 git` is all you need: the backend's tests
+pass on Fedora 43's Python 3.14. The generator build itself is [`generator/setup.sh`](generator/setup.sh),
 which the Linux and Windows scripts run for you.
 
 We've tested the Linux script and the macOS script's steps (on Linux). The Windows script hasn't been run
@@ -145,7 +146,7 @@ We split the work by who has what:
 | | Daniel: front end | Cesar: back end |
 |---|---|---|
 | **Owns** | The Firebase project (`senior-project-7c405`), the website and capture app (`firebase/public/`), the desktop hub, the Unity package | `backend/`, `generator/`, and the PC with the GPU that makes every model |
-| **Works on** | His laptop, against the Firebase emulators with the backend in mock mode | His PC, against the live Firebase project |
+| **Works on** | His Fedora laptop, against the Firebase emulators with the backend in mock mode (Fedora steps are in `firebase/README.md` section 1) | His PC, against the live Firebase project |
 | **Needs from the other** | Nothing to start building. A running backend only for the live test (5.3). | Editor access to the Firebase project (step D1) |
 
 Do the steps in order. Each one ends with a check, so you know it worked before moving on.

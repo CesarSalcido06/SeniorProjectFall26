@@ -43,16 +43,41 @@ anywhere once it's deployed, and the backend can stay on Cesar's PC with the GPU
 
 ## 1. Install the tools (once)
 
-You need four things. Check each one in a terminal (Windows: **PowerShell**; Mac: **Terminal**).
+You need four things. Check each one in a terminal (Windows: **PowerShell**; Mac and Linux: **Terminal**).
+On Fedora, skip the table and use the [Fedora commands](#fedora-linux) right below it.
 
 | Tool | Why | Check | Get it |
 |---|---|---|---|
 | Node.js 20 or newer (LTS) | runs the Firebase CLI | `node --version` | https://nodejs.org (the LTS installer) |
-| Java 21 (JDK) | the Firestore emulator is written in Java | `java -version` | https://adoptium.net (Temurin 21, default options) |
-| Python 3.10 or newer | runs the backend | Windows: `py --version` / Mac: `python3 --version` | https://python.org (Windows: tick **"Add python.exe to PATH"**) |
+| Java 21 or newer (JDK) | the Firestore emulator is written in Java | `java -version` | https://adoptium.net (Temurin 21, default options) |
+| Python 3.10 or newer | runs the backend | Windows: `py --version` / Mac and Linux: `python3 --version` | https://python.org (Windows: tick **"Add python.exe to PATH"**) |
 | Git | to get the code | `git --version` | https://git-scm.com |
 
 Close and reopen the terminal after installing anything, so it picks up the new commands.
+
+### Fedora Linux
+
+Everything comes from Fedora's own packages:
+
+```bash
+sudo dnf install nodejs java-21-openjdk python3 git
+node --version      # 20 or newer
+java -version       # 21 or newer
+python3 --version   # 3.10 or newer; Fedora's python3 already includes pip and venv
+```
+
+If `java -version` shows an older version, pick 21 with `sudo alternatives --config java`. Java 25 also works.
+
+On Linux, `npm install -g` tries to write into a system folder and fails with `EACCES`. Point it at your
+home folder once instead (don't use `sudo npm`):
+
+```bash
+npm config set prefix ~/.local
+```
+
+Fedora already has `~/.local/bin` on the `PATH`, so the `firebase` command works after you reopen the terminal.
+
+### The Firebase CLI (all systems)
 
 Then install the Firebase CLI (the `firebase` command):
 
@@ -90,7 +115,14 @@ pip install -r requirements.txt
 copy .env.example .env
 ```
 
-**Mac:**
+**Linux (Fedora or any other):** the install script does the steps below for you, from the repo folder:
+```bash
+install/linux.sh --no-generator
+```
+It writes `backend/.env` with `GENERATOR=mock` already set, so below you only add the two Firebase lines.
+Or do it by hand, the same as on a Mac:
+
+**Mac (and Linux by hand):**
 ```bash
 cd backend
 python3 -m venv .venv
@@ -127,7 +159,7 @@ Wait for `✔ All emulators ready!`. The first run downloads the emulators (abou
 **Terminal 2: the backend**
 ```bash
 cd SeniorProjectFall26/backend
-# activate the venv first: Windows .venv\Scripts\Activate.ps1   Mac source .venv/bin/activate
+# activate the venv first: Windows .venv\Scripts\Activate.ps1   Mac and Linux: source .venv/bin/activate
 python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 Look for the line `Firebase: linked to senior-project-7c405 (emulators)`. If it isn't there,
@@ -151,12 +183,21 @@ Stop either one with `Ctrl+C`. The emulators forget everything when stopped. Tha
 
 1. Phone and computer on the **same Wi-Fi**.
 2. Find your computer's local IP. Windows: `ipconfig` (the *IPv4 Address*, like `192.168.1.23`). Mac:
-   System Settings > Wi-Fi > Details > IP address.
+   System Settings > Wi-Fi > Details > IP address. Linux: `hostname -I` (the first address).
 3. On the phone, open `http://<that IP>:5000/capture/`. *Front photo* opens the camera.
 
 The app connects to the emulators on whichever computer served the page, so nothing else needs changing.
 If the phone can't load the page, your firewall is blocking it. Windows shows an *Allow access* pop-up the
 first time `java`/`node` start; allow it on **Private networks**. Mac: System Settings > Network > Firewall.
+
+Fedora Workstation's firewall lets these ports through out of the box. If the phone still can't connect
+(other Fedora editions are stricter), open the emulator ports until the next restart:
+
+```bash
+sudo firewall-cmd --add-port={5000,8080,9099,9199}/tcp
+```
+
+Add `--permanent` and run `sudo firewall-cmd --reload` to keep them open after a restart.
 
 ## 6. Real 3D models instead of cubes
 
@@ -229,6 +270,7 @@ To test the deployed page against your local emulators, or a local page against 
 | Symptom | Fix |
 |---|---|
 | `firebase: command not found` / not recognized | Reopen the terminal after `npm install -g firebase-tools`. Windows: see the execution-policy note in section 1 |
+| Linux: `npm install -g` fails with `EACCES` | Run `npm config set prefix ~/.local` once, then install again (section 1, Fedora) |
 | Emulators: `Could not spawn java` or a Java version error | Install Java 21 (section 1) and reopen the terminal |
 | Emulators: `port taken` | Something else uses 4000/5000/8080/9099/9199. Close it, or change the port in `firebase.json` (and in `firebase-config.js` and `backend/.env`) |
 | Capture app says *Couldn't sign in* | The emulators aren't running, or (live) Anonymous sign-in isn't enabled |
