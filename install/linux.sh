@@ -23,7 +23,7 @@ say() { printf '\n==> %s\n' "$1"; }
 
 # --- Python 3.10 or newer for the backend ---
 PYTHON=""
-for candidate in python3.12 python3.11 python3.10 python3; do
+for candidate in python3.13 python3.12 python3.11 python3.10 python3; do
   if command -v "$candidate" >/dev/null && "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 10))'; then
     PYTHON="$candidate"; break
   fi
@@ -63,12 +63,20 @@ if [ ! -x .venv/bin/python ]; then
     touch .venv/.made-by-uv
   fi
 fi
+install_failed() {
+  # "Failed building wheel" almost always means a package has no ready-made build for this Python version yet
+  echo
+  echo "Installing the backend's packages failed (see above). You have $(.venv/bin/python --version)."
+  echo "If it says 'Failed building wheel', a package doesn't support that Python version yet. Send this"
+  echo "output to Cesar, or try an older Python, for example: sudo dnf install python3.13 && rm -rf backend/.venv"
+  exit 1
+}
 if [ -f .venv/.made-by-uv ]; then
   ensure_uv
-  uv pip install --quiet --python .venv/bin/python -r requirements.txt
+  uv pip install --quiet --python .venv/bin/python -r requirements.txt || install_failed
 else
   .venv/bin/python -m pip install --quiet --upgrade pip
-  .venv/bin/python -m pip install --quiet -r requirements.txt
+  .venv/bin/python -m pip install --quiet -r requirements.txt || install_failed
 fi
 
 # --- Local GPU generator (optional) ---
