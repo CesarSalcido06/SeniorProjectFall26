@@ -357,6 +357,7 @@ Project website: <https://senior-project-7c405.web.app>
 
 - [Project proposal (PDF)](papers/project-proposal.pdf)
 - [Proposal presentation (PowerPoint)](papers/proposal-presentation.pptx), also on [Google Slides](https://docs.google.com/presentation/d/1xjPp4wiEjNlmCnTS_-x7akpRfttp9ZEmj9IWYrSSOcY/edit?usp=sharing)
+- [Final presentation (PowerPoint)](papers/final-presentation.pptx) &ndash; current; see [`papers/README.md`](papers/README.md)
 
 ### Open-source pieces we build on
 
