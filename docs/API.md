@@ -49,6 +49,7 @@ Keep the same distance and height for every shot, and don't move the object betw
    - `longest_mm`: the piece's longest side, which sets the real size
    - `check_mm`: another side of the piece. It doesn't change the model; the report says how close the model's side came, which is the real test of the scale (the longest side always matches, because it sets the scale)
    - `ai_depth` (default `true`): estimates plain faces the scan can't measure
+   - `rig` (default `false`): rigs the scanned model with UniRig afterwards, adding `rigged.glb` / `rigged.fbx` and `rig_status` like photo jobs (local generator only). A measured scan has small cracks and colors stored per point, so the rig goes on a cleaned copy: one closed surface of about 40,000 faces with a texture. That copy is for animating, not measuring; `model.glb` stays the measured scan
    - `ai_fill` (default `true`): patches unseen areas like the underside from an AI model, and makes the estimate described below when photos can't be measured
 
 A finished job has `scan.report`, including `mode`, `size_mm` (read off the finished model file), `check` (`typed_mm`, `model_mm`, `off_mm`, `off_pct`, or null), `surface_pct` (`measured`, `outline`, `ai_depth`, `ai_fill`, `smoothed`), `outline_agreement`, `ai_depth_check_mm`, `ai_fill_fit_mm` and `warnings`.

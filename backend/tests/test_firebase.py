@@ -74,14 +74,14 @@ def submit_like_capture_app(db, bucket, views: dict[str, bytes], category="prop"
 
 def test_capture_app_job_runs_and_files_land_in_storage(linked):
     client, db, bucket = linked
-    job_id = submit_like_capture_app(db, bucket, {"front": photo_bytes(), "back": photo_bytes()}, category="character")
+    job_id = submit_like_capture_app(db, bucket, {v: photo_bytes() for v in ("front", "left", "back", "right")}, category="character")
     doc = doc_when(db, job_id, "done", "failed", "rejected")
     assert doc["status"] == "done", doc
     assert doc["source"] == "capture-app" and doc["owner"] == "test-user"  # kept from the app's write
     assert doc["category"] == "character" and doc["rigStatus"] == "rigged"
-    assert doc["views"] == ["front", "back"]
+    assert doc["views"] == ["front", "left", "back", "right"]
     files = {f["name"]: f for f in doc["files"]}
-    assert {"photo.jpg", "photo_back.jpg", "model.glb", "rigged.glb", "thumbnail.png"} <= set(files)
+    assert {"photo.jpg", "photo_left.jpg", "photo_back.jpg", "photo_right.jpg", "model.glb", "rigged.glb", "thumbnail.png"} <= set(files)
     glb = bucket.blob(files["model.glb"]["path"]).download_as_bytes()
     assert glb[:4] == b"glTF"
     # Same job in the backend's own API
@@ -90,7 +90,7 @@ def test_capture_app_job_runs_and_files_land_in_storage(linked):
 
 def test_bad_photo_from_capture_app_is_rejected(linked):
     _, db, bucket = linked
-    job_id = submit_like_capture_app(db, bucket, {"front": photo_bytes(), "left": photo_bytes(blur=8)})
+    job_id = submit_like_capture_app(db, bucket, {"front": photo_bytes(), "left": photo_bytes(blur=8), "back": photo_bytes(), "right": photo_bytes()})
     doc = doc_when(db, job_id, "done", "failed", "rejected")
     assert doc["status"] == "rejected"
     assert doc["error"].startswith("Left photo:") and doc["rejectedView"] == "left"
@@ -119,3 +119,46 @@ def test_api_jobs_are_mirrored_and_deleted(linked):
     assert client.delete(f"/api/jobs/{job_id}").status_code == 204
     wait_for(lambda: not db.collection("jobs").document(job_id).get().exists)
     assert not bucket.blob(f"jobs/{job_id}/model.glb").exists()
+
+
+def submit_scan_like_capture_app(db, bucket, photos: int, uploaded: int | None = None, **options) -> str:
+    from google.cloud import firestore
+
+    job_id = uuid.uuid4().hex[:12]
+    for number in range(1, (photos if uploaded is None else uploaded) + 1):
+        bucket.blob(f"uploads/{job_id}/scan_{number:04d}.jpg").upload_from_string(photo_bytes(), content_type="image/jpeg")
+    db.collection("jobs").document(job_id).set({
+        "status": "uploaded", "owner": "test-user", "mode": "scan", "photoCount": photos,
+        "scan": {"longest_mm": 120, "check_mm": None, "ai_depth": True, "ai_fill": True, "rig": False, **options},
+        "originalName": "scan", "createdAt": firestore.SERVER_TIMESTAMP, "source": "capture-app",
+    })
+    return job_id
+
+
+def test_scan_from_capture_app_is_rigged_and_lands_in_storage(linked):
+    client, db, bucket = linked
+    job_id = submit_scan_like_capture_app(db, bucket, 8, rig=True)
+    doc = doc_when(db, job_id, "done", "failed", "rejected")
+    assert doc["status"] == "done", doc
+    assert doc["mode"] == "scan" and doc["photoCount"] == 8 and doc["owner"] == "test-user"
+    assert doc["rigStatus"] == "rigged"
+    assert doc["scan"]["longest_mm"] == 120 and doc["scan"]["report"]["size_mm"] == [120, 120, 120]
+    files = {f["name"]: f for f in doc["files"]}
+    assert {"model.glb", "rigged.glb"} <= set(files)
+    assert bucket.blob(files["rigged.glb"]["path"]).exists()
+    # The photos stay in uploads/ and aren't stored twice
+    assert not any(name.startswith("scan_") for name in files)
+    assert not bucket.blob(f"jobs/{job_id}/scan_0001.jpg").exists()
+    assert len([n for n in client.get(f"/api/jobs/{job_id}").json()["files"] if n.startswith("scan_")]) == 8
+
+
+def test_scan_with_too_few_photos_is_rejected(linked):
+    _, db, bucket = linked
+    doc = doc_when(db, submit_scan_like_capture_app(db, bucket, 3), "done", "failed", "rejected")
+    assert doc["status"] == "rejected" and "it has 3" in doc["error"]
+
+
+def test_scan_with_a_missing_photo_fails_clearly(linked):
+    _, db, bucket = linked
+    doc = doc_when(db, submit_scan_like_capture_app(db, bucket, 8, uploaded=7), "done", "failed", "rejected")
+    assert doc["status"] == "failed" and "Photo 8 never reached Storage" in doc["error"]

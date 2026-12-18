@@ -115,11 +115,12 @@ def create_app(settings: Settings | None = None, meshy=None) -> FastAPI:
     @app.post("/api/scans/{job_id}/start")
     async def start_scan(  # async: worker.submit needs the event loop
         job_id: str, longest_mm: float | None = Form(None), ai_depth: bool = Form(True), ai_fill: bool = Form(True),
-        check_mm: float | None = Form(None),
+        check_mm: float | None = Form(None), rig: bool = Form(False),
     ):
         """longest_mm is the piece's longest side measured with a ruler; it sets the model's real size.
 
         ai_depth estimates plain faces the scan can't measure. ai_fill patches what no photo saw from an AI model.
+        rig adds a skeleton afterwards (UniRig), for figurines and other things that should move.
         """
         job = get_or_404(job_id)
         if job["mode"] != "scan" or job["status"] != "uploading":
@@ -131,7 +132,7 @@ def create_app(settings: Settings | None = None, meshy=None) -> FastAPI:
         count = sum(1 for info in job["files"].values() if info.get("view") == "scan")
         if count < settings.scan_min_photos:
             raise HTTPException(422, f"A scan needs at least {settings.scan_min_photos} photos (it has {count}).")
-        job = store.update(job_id, status="queued", progress=0, scan={"longest_mm": longest_mm, "check_mm": check_mm, "ai_depth": ai_depth, "ai_fill": ai_fill})
+        job = store.update(job_id, status="queued", progress=0, scan={"longest_mm": longest_mm, "check_mm": check_mm, "ai_depth": ai_depth, "ai_fill": ai_fill, "rig": rig})
         worker.submit(job_id)
         return public(job)
 

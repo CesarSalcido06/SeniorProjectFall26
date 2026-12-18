@@ -63,9 +63,9 @@ class JobStore:
             job[field] = json.loads(job[field]) if job[field] else ({} if field == "files" else None)
         return job
 
-    def create_scan(self, longest_mm: Optional[float]) -> dict:
+    def create_scan(self, longest_mm: Optional[float], job_id: Optional[str] = None) -> dict:
         now = time.time()
-        job_id = uuid.uuid4().hex[:12]
+        job_id = job_id or uuid.uuid4().hex[:12]
         with self._lock:
             self._conn.execute(
                 "INSERT INTO jobs (id, created_at, updated_at, status, requested_category, category, category_source,"

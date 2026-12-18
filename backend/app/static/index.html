@@ -132,6 +132,7 @@
 
       <label class="check"><input id="aiDepth" type="checkbox" checked> AI help on plain faces <span class="muted">(estimates faces the scan can't measure)</span></label>
       <label class="check"><input id="aiFill" type="checkbox" checked> AI shape <span class="muted">(completes unseen areas like the underside, and makes an estimate if the scan can't be measured; adds about 2 min)</span></label>
+      <label class="check"><input id="rigScan" type="checkbox"> Rig it <span class="muted">(adds a skeleton so it can move in Unity, for figurines and animals; adds about 3 min)</span></label>
       <div class="muted">Proportions come from the photos whenever they can be measured. Estimated areas are colored in the result, so you can tell them apart.</div>
 
       <button id="startScan" class="wide" disabled>Start scan</button>
@@ -356,6 +357,7 @@ $('startScan').onclick = async () => {
   if (longest > 0 && checkSide > 0) body.append('check_mm', checkSide);
   body.append('ai_depth', $('aiDepth').checked);
   body.append('ai_fill', $('aiFill').checked);
+  body.append('rig', $('rigScan').checked);
   $('startScan').disabled = true;
   say('scanMsg', 'Starting…');
   try {

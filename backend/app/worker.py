@@ -153,11 +153,32 @@ class Worker:
             self.store.update(job_id, meshy_task_id=task_id)
         self.store.update(job_id, status="generating")
         task = await self._wait(
-            job_id, self.meshy.get_scan, task_id, progress_span=(0, 95), timeout=SCAN_TIMEOUT_SECONDS
+            job_id, self.meshy.get_scan, task_id, progress_span=(0, 80 if settings.get("rig") else 95),
+            timeout=SCAN_TIMEOUT_SECONDS,
         )
+
+        # Optional rig. A failed rig keeps the scanned model, same as photo jobs.
+        rigged = None
+        if settings.get("rig"):
+            self.store.update(job_id, status="rigging")
+            try:
+                rig_id = job["rig_task_id"] or await self.meshy.create_rigging(task_id)
+                self.store.update(job_id, rig_task_id=rig_id)
+                rigged = await self._wait(job_id, self.meshy.get_rigging, rig_id, progress_span=(80, 95))
+                self.store.update(job_id, rig_status="rigged")
+            except MeshyError as exc:
+                self.store.update(job_id, rig_status=f"failed: {exc}")
+        else:
+            self.store.update(job_id, rig_status="skipped")
 
         self.store.update(job_id, status="downloading", progress=95, stage="saving")
         files = {name: info for name, info in job["files"].items() if info["kind"] == "photo"}
+        if rigged:
+            for key, (name, kind) in _RIG_FILES.items():
+                if url := (rigged.get("result") or {}).get(key):
+                    data = await self.meshy.download(url)
+                    (job_dir / name).write_bytes(data)
+                    files[name] = {"kind": kind, "size": len(data)}
         for fmt, url in (task.get("model_urls") or {}).items():
             name = f"model.{fmt}"
             data = await self.meshy.download(url)

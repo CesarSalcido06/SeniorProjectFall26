@@ -305,6 +305,25 @@ def test_scan_ai_help_can_be_turned_off(client):
     assert "model_sources.glb" not in done["files"]
 
 
+def test_scan_is_not_rigged_unless_asked(client):
+    job_id, res = start_scan_with_photos(client)
+    job = wait_done(client, job_id)
+    assert job["scan"]["rig"] is False and job["rig_status"] == "skipped"
+    assert "rigged.glb" not in job["files"]
+
+
+def test_scan_can_be_rigged(client):
+    job = client.post("/api/scans").json()
+    for _ in range(8):
+        client.post(f"/api/scans/{job['id']}/photos", files={"photo": ("p.jpg", photo_bytes(), "image/jpeg")})
+    res = client.post(f"/api/scans/{job['id']}/start", data={"longest_mm": "62.5", "rig": "true"})
+    assert res.status_code == 200
+    done = wait_done(client, job["id"])
+    assert done["status"] == "done" and done["rig_status"] == "rigged"
+    assert done["files"]["rigged.glb"]["kind"] == "rigged"
+    assert "model.glb" in done["files"]
+
+
 def test_scan_keeps_the_second_measurement(client):
     job = client.post("/api/scans").json()
     for _ in range(8):

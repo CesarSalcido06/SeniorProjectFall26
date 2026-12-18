@@ -14,6 +14,11 @@ Firestore document jobs/{jobId}, camelCase for JavaScript:
     category, requestedCategory, categorySource, classifierNote, rigStatus, error, quality
     files           [{name, kind, size, view?, path}] where path is the Storage path, e.g. jobs/<id>/model.glb
     views, owner, force, originalName, source ("capture-app" or "api"), createdAt, updatedAt
+    mode            "generate" (1-4 photos) or "scan" (accurate scan). Missing means "generate".
+    stage           what a running scan is doing right now, in words
+    photoCount      scans only: how many photos, uploaded as uploads/{jobId}/scan_0001.jpg, scan_0002.jpg ...
+    scan            scans only: {longest_mm, check_mm, ai_depth, ai_fill, rig} from the app, same meaning as the
+                    fields of POST /api/scans/{id}/start. The backend adds "report" when the scan is finished.
 
 Firebase calls are blocking, so they run on two background threads and never slow the worker down.
 Turn it on with FIREBASE_PROJECT_ID (see backend/.env.example and firebase/README.md).
@@ -28,6 +33,7 @@ import traceback
 from datetime import datetime, timezone
 
 from . import intake
+from .images import PhotoRejected, process_photo
 
 COLLECTION = "jobs"
 RETRY_SECONDS = 5
@@ -43,6 +49,8 @@ _MIRRORED = {
     "error": "error",
     "quality": "quality",
     "original_name": "originalName",
+    "mode": "mode",
+    "stage": "stage",
 }
 mimetypes.add_type("model/gltf-binary", ".glb")
 mimetypes.add_type("application/octet-stream", ".fbx")
@@ -157,6 +165,9 @@ class FirebaseSync:
         doc = claim(self.db.transaction())
         if doc is None or self.store.get(job_id):
             return
+        if doc.get("mode") == "scan":
+            self._take_scan(job_id, doc, ref)
+            return
 
         raw = {}
         for view in doc.get("views") or ["front"]:
@@ -175,6 +186,47 @@ class FirebaseSync:
 
         category = doc.get("category") or "auto"
         intake.create_job(self.store, self.settings, photos, category, doc.get("originalName") or "photo", job_id=job_id)
+        self._loop.call_soon_threadsafe(self.worker.submit, job_id)
+
+    def _take_scan(self, job_id: str, doc: dict, ref) -> None:
+        """Same checks as the /api/scans calls in main.py, with all the photos fetched in one go."""
+        def refuse(status: str, reason: str) -> None:
+            ref.update({"status": status, "error": reason, "updatedAt": datetime.now(timezone.utc)})
+
+        if not hasattr(self.worker.meshy, "create_scan"):
+            return refuse("failed", "Scans need a backend that runs the local generator.")
+        count = int(doc.get("photoCount") or 0)
+        low, high = self.settings.scan_min_photos, self.settings.scan_max_photos
+        if not low <= count <= high:
+            return refuse("rejected", f"A scan needs {low} to {high} photos (it has {count}).")
+
+        job_dir = self.settings.job_dir(job_id)
+        job_dir.mkdir(parents=True, exist_ok=True)
+        files = {}
+        for number in range(1, count + 1):
+            name = f"scan_{number:04d}.jpg"
+            blob = self.bucket.blob(f"uploads/{job_id}/{name}")
+            if not blob.exists():
+                return refuse("failed", f"Photo {number} never reached Storage. Try again.")
+            try:
+                # Never refused for blur: one soft photo is fine in a set of 40
+                jpeg, quality = process_photo(blob.download_as_bytes(), self.settings, force=True,
+                                              max_side=self.settings.scan_max_side, jpeg_quality=95)
+            except PhotoRejected as exc:
+                return refuse("rejected", f"Photo {number}: {exc.reason}")
+            (job_dir / name).write_bytes(jpeg)
+            files[name] = {"kind": "photo", "view": "scan", "size": len(jpeg),
+                           "blurry": quality["sharpness"] < self.settings.blur_threshold}
+
+        asked = doc.get("scan") or {}
+        options = {
+            "longest_mm": asked.get("longest_mm"), "check_mm": asked.get("check_mm"),
+            "ai_depth": bool(asked.get("ai_depth", True)), "ai_fill": bool(asked.get("ai_fill", True)),
+            "rig": bool(asked.get("rig", False)),
+        }
+        # The job only exists here once every photo does, so a restart halfway can't start a partial scan
+        self.store.create_scan(options["longest_mm"], job_id=job_id)
+        self.store.update(job_id, status="queued", files=files, scan=options)
         self._loop.call_soon_threadsafe(self.worker.submit, job_id)
 
     # --- mirror: backend -> Firestore + Storage ---
@@ -213,6 +265,8 @@ class FirebaseSync:
         job_id = job["id"]
         files = []
         for name, info in job["files"].items():
+            if info.get("view") == "scan":
+                continue  # dozens of photos, already in uploads/ or on this PC; a second copy would fill Storage
             path = f"jobs/{job_id}/{name}"
             # Upload once the job is done, so apps never see a half-written set of files
             if job["status"] == "done" and name not in self._uploaded.setdefault(job_id, set()):
@@ -230,6 +284,10 @@ class FirebaseSync:
         doc = {firebase_name: job.get(name) for name, firebase_name in _MIRRORED.items()}
         doc.update(files=files, createdAt=_timestamp(job["created_at"]), updatedAt=firestore.SERVER_TIMESTAMP,
                    views=[f["view"] for f in files if f["kind"] == "photo"])
+        if job["mode"] == "scan":
+            doc.pop("views")
+            doc["photoCount"] = sum(1 for info in job["files"].values() if info.get("view") == "scan")
+            doc["scan"] = job["scan"]
         ref = self.db.collection(COLLECTION).document(job_id)
         if job_id not in self._known:
             if not ref.get(["source"]).exists:
