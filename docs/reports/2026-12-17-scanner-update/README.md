@@ -58,7 +58,9 @@ applies the fix, so every install gets it.
 
 **First real phone test.** A classmate photographed a Miffy figurine with a Galaxy S24 through the live
 site, and got a textured model with 10 bones back in about 3.5 minutes. The photos and renders are in
-[`docs/images/miffy-test`](../../images/miffy-test) and described in the main README.
+[`docs/images/miffy-test`](../../images/miffy-test) and described in the main README. Daniel then sent two quick models from his phone: a 3D-printed ghost, which came out
+well, and a toy taxi, whose shape is right but whose chrome came out purple-blue
+([`docs/images/ghost-test`](../../images/ghost-test), [`docs/images/taxi-test`](../../images/taxi-test)).
 
 ## What it doesn't show yet
 

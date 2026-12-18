@@ -63,6 +63,23 @@ figurine fills only about a tenth of each frame and the room was dim, so the fac
 the head is gray, the base showing behind it left a smudge on the shirt, and the small lettering is
 scrambled. Getting close enough that the piece fills about half the frame, in brighter light, fixes most of this.
 
+### More phone tests: a printed ghost and a toy taxi (Dec 17, 2026)
+
+Daniel sent two quick models through the live site right after the Miffy test, both as objects (no
+skeleton), four photos each.
+
+![Ghost: the four photos on top, the 3D model below](docs/images/ghost-test/photos_vs_model.jpg)
+
+A green 3D-printed ghost. The hollow eyes, the open mouth, the hands on the cheeks, the band around the
+bottom and the hole on top all came out. The underside is open, where the print is hollow. The "right"
+photo was taken from above instead of from the side, and it still worked.
+
+![Taxi: the four photos on top, the 3D model below](docs/images/taxi-test/photos_vs_model.jpg)
+
+A die-cast toy taxi. The body, wheels, roof sign and checker stripe are right. The shiny chrome bumpers
+and grille came out purple-blue, and "TAXI" and "New York City" are scrambled. Shiny parts and bright
+reflections on a dark desk are hard for the texture step; small text always comes out scrambled.
+
 ## 2. How it fits together
 
 ```
