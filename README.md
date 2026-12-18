@@ -42,6 +42,25 @@ to put it online as a team.
 | **Meshy** | The client is written and follows Meshy's documented API. Without a key the backend uses an offline mock, which is what the tests run against. |
 | **Desktop hub and Unity Editor package** | In progress (Daniel). Not in this repo yet. |
 
+### Example: a figurine photographed on a phone (Dec 17, 2026)
+
+A Miffy figurine, about 5 cm tall, photographed from four sides with a Galaxy S24 in Chrome and sent
+through the live capture page as a character. The team PC made the model and its skeleton in about
+3.5 minutes. Autodesk's FBX checker passed `rigged.fbx`: 20,000 vertices, a texture, 10 bones, and every
+vertex weighted.
+
+![The four phone photos on top, the rigged model from the front, side, back and below underneath](docs/images/miffy-test/photos_vs_model.jpg)
+
+| Front | Left | Back | Right |
+|---|---|---|---|
+| ![front photo](docs/images/miffy-test/photo_front.jpg) | ![left photo](docs/images/miffy-test/photo_left.jpg) | ![back photo](docs/images/miffy-test/photo_back.jpg) | ![right photo](docs/images/miffy-test/photo_right.jpg) |
+| ![model, front](docs/images/miffy-test/model_front.jpg) | ![model, side](docs/images/miffy-test/model_side.jpg) | ![model, back](docs/images/miffy-test/model_back.jpg) | ![model, below](docs/images/miffy-test/model_below.jpg) |
+
+The shape (ears, shirt, arms, the puzzle-piece base) came out right. What the photos cost it: the
+figurine fills only about a tenth of each frame and the room was dim, so the face is missing, the back of
+the head is gray, the base showing behind it left a smudge on the shirt, and the small lettering is
+scrambled. Getting close enough that the piece fills about half the frame, in brighter light, fixes most of this.
+
 ## 2. How it fits together
 
 ```
