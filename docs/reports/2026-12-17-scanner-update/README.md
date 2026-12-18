@@ -88,6 +88,8 @@ In the box renders, the dark patches are cracks in the measured surface.
 ![Water bottle](bottle.jpg)
 ![Teardrop](teardrop.jpg)
 
+The bottle again, with 4 of its 21 photos above the Nov 6 and Dec 17 models: ![Water bottle with photos](bottle-with-photos.jpg)
+
 ## How this was run
 
 The Nov 6 photos and models are in the shared folder `SeniorProject/scan-test-report-2026-11-06`. Each
