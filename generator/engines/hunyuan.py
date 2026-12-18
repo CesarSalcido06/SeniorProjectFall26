@@ -36,7 +36,6 @@ class HunyuanEngine:
 
     def load(self, multiview: bool = False, paint: bool = True) -> None:
         from hy3dgen.shapegen import DegenerateFaceRemover, FaceReducer, FloaterRemover, Hunyuan3DDiTFlowMatchingPipeline
-        from hy3dgen.texgen import Hunyuan3DPaintPipeline
 
         kind = "multiview" if multiview else "single"
         if self._shape_kind != kind:
@@ -51,7 +50,13 @@ class HunyuanEngine:
             self._shape, self._shape_kind = shape, kind
         if self._cleanup is None:
             self._cleanup = (FloaterRemover(), DegenerateFaceRemover(), FaceReducer())
-        if paint and self._paint is None:
+        if paint:
+            self._load_paint()
+
+    def _load_paint(self) -> None:
+        from hy3dgen.texgen import Hunyuan3DPaintPipeline
+
+        if self._paint is None:
             pipeline = Hunyuan3DPaintPipeline.from_pretrained(PAINT_REPO, subfolder=PAINT_SUBFOLDER)
             pipeline.enable_model_cpu_offload()  # without this, shape + paint don't fit in 12 GB
             self._paint = pipeline
@@ -63,7 +68,7 @@ class HunyuanEngine:
     def generate(self, images: dict, texture: bool, progress) -> "trimesh.Trimesh":
         """images: {"front": RGBA PIL image, optionally "left"/"back"/"right"}, backgrounds already removed."""
         multiview = len(images) > 1
-        self.load(multiview, paint=texture)  # scan gap filling only wants the shape
+        self.load(multiview, paint=False)  # the paint model comes after the shape, see below
         progress(10, "shape (multi-view)" if multiview else "shape")
         mesh = self._shape(
             image=images if multiview else images["front"],
@@ -78,5 +83,11 @@ class HunyuanEngine:
         if not texture:
             return mesh
         progress(45, "texture")
+        if self._paint is None and multiview:
+            # Loading the paint model briefly puts all of it on the GPU before it's offloaded. Next to the
+            # multi-view shape model that ran out of memory (Dec 17, 2026), so let the shape model go first.
+            self._shape = self._shape_kind = None
+            torch.cuda.empty_cache()
+        self._load_paint()
         # The paint model takes several reference photos; front first, since it's the main one
         return self._paint(mesh, image=[images[v] for v in VIEW_ORDER if v in images])

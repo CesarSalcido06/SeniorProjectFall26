@@ -3,6 +3,7 @@
 COLMAP's Python package brings its own CUDA libraries, so it stays apart from Hunyuan's environment.
 """
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -25,6 +26,24 @@ def available() -> bool:
 
 def run(photos: Path, work: Path, longest_mm: float | None, ai_depth: bool, progress, check_mm: float | None = None) -> dict:
     """Returns the report. If its mode is "measured", work/model.glb is the model. Raises ScanError with a message for the user."""
+    try:
+        return _run_once(photos, work, longest_mm, ai_depth, progress, check_mm)
+    except Crashed:
+        # COLMAP has crashed once (Dec 17, 2026) on photos that then scanned fine. Try once more before
+        # telling the user their scan failed.
+        progress(1, "the scanner crashed, trying again")
+        # Keep the crashed run's log next to the work folder, so the crash can still be looked into
+        if (work / "scan.log").exists():
+            shutil.copy(work / "scan.log", work.parent / "crashed_scan.log")
+        shutil.rmtree(work, ignore_errors=True)
+        return _run_once(photos, work, longest_mm, ai_depth, progress, check_mm)
+
+
+class Crashed(ScanError):
+    """The scan process was killed by a signal (a native crash), not stopped by a problem with the photos."""
+
+
+def _run_once(photos: Path, work: Path, longest_mm: float | None, ai_depth: bool, progress, check_mm: float | None) -> dict:
     work.mkdir(parents=True, exist_ok=True)
     cmd = [str(PYTHON), str(SCRIPT), str(photos), str(work), "--ai-python", str(AI_PYTHON)]
     if longest_mm:
@@ -53,6 +72,8 @@ def run(photos: Path, work: Path, longest_mm: float | None, ai_depth: bool, prog
                 process.kill()
     if failure:
         raise ScanError(failure)
+    if code < 0:
+        raise Crashed(f"Scan crashed (signal {-code}). Please try again.")
     if code != 0:
         raise ScanError(f"Scan crashed (exit {code}): {' | '.join(log_lines)}")
     return json.loads((work / "report.json").read_text())
@@ -78,6 +99,21 @@ def use_estimate(work: Path, ai_model: Path) -> dict:
         said = [line[6:] for line in (work / "fill.log").read_text(errors="replace").splitlines() if line.startswith("ERROR ")]
         raise ScanError(said[-1] if said else f"Finishing the AI model crashed (exit {done.returncode}); see {work / 'fill.log'}")
     return json.loads((work / "report.json").read_text())
+
+
+def game_ready(task_dir: Path, out: Path) -> None:
+    """A solid, textured copy of a finished scan for rigging (tools/game_ready.py). The scan itself isn't changed."""
+    work = task_dir / "work"
+    cmd = [str(AI_PYTHON), str(GENERATOR_DIR / "tools" / "game_ready.py"), str(task_dir / "model.glb"), str(out)]
+    for flag, name in (("--bridge", "bridge.glb"), ("--open-space", "open_space.npz")):
+        if (work / name).exists():
+            cmd += [flag, str(work / name)]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with (out.parent / "game_ready.log").open("w") as log:
+        done = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=TIMEOUT_SECONDS)
+    if done.returncode != 0:
+        tail = (out.parent / "game_ready.log").read_text().strip().splitlines()[-1:]
+        raise ScanError(f"Couldn't make a clean copy of the scan to rig: {' '.join(tail)}")
 
 
 def fill_gaps(work: Path, ai_model: Path) -> dict:

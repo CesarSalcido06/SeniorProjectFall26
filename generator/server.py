@@ -92,8 +92,8 @@ class Generator:
 
     def submit_rig(self, source_id: str) -> str:
         source = self.tasks.get(source_id)
-        if source is None or source["kind"] != "generate":
-            raise HTTPException(404, "Unknown generation task")
+        if source is None or source["kind"] not in ("generate", "scan"):
+            raise HTTPException(404, "Unknown generation or scan task")
         if source["status"] != "SUCCEEDED":
             raise HTTPException(409, "Generation task hasn't finished")
         if not unirig.available():
@@ -264,7 +264,15 @@ class Generator:
         def progress(pct: int, stage: str) -> None:
             self._set(task_id, progress=pct, stage=stage)
 
-        unirig.rig(DATA_DIR / task["source"] / "model.glb", DATA_DIR / task_id / "work", progress)
+        source = self.tasks[task["source"]]
+        model = DATA_DIR / task["source"] / "model.glb"
+        if source["kind"] == "scan" and (source.get("report") or {}).get("mode") != "estimate":
+            # A measured scan is cracked and only colored per point: a skeleton would tear it, and Unity's
+            # materials wouldn't show the colors. Rig a solid, textured copy instead. (An estimate is already one.)
+            self._set(task_id, progress=3, stage="making a solid copy of the scan")
+            model = DATA_DIR / task_id / "work" / "game.glb"
+            scan.game_ready(DATA_DIR / task["source"], model)
+        unirig.rig(model, DATA_DIR / task_id / "work", progress)
         self._set(
             task_id, status="SUCCEEDED", progress=100, stage="done", files=["rigged.glb", "rigged.fbx"],
             seconds=round(time.monotonic() - started, 1),

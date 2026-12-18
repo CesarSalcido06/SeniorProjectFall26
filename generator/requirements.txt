@@ -16,6 +16,7 @@ trimesh
 pymeshlab
 pygltflib
 xatlas
+scikit-image  # game_ready.py: rebuilds a scan's surface before rigging
 rembg
 onnxruntime
 fastapi

@@ -344,8 +344,25 @@ def merge(work: Path, ai_file: Path) -> dict:
     report["ai_fill_points"] = int(len(added))
     report["faces"] = exported["faces"]
     report["surface_pct"] = exported["shares"]
+    before = np.ptp(np.asarray(final.vertices), axis=0).max()
     measure_final(work, report.get("scaled_from_mm"), report.get("checked_with_mm"), report)
+    save_for_rigging(work, closed, seen_through, low, high, report["size_mm"], before)
     return report
+
+
+def save_for_rigging(work: Path, closed, seen_through, low, high, size_mm, before: float) -> None:
+    """What game_ready.py needs to turn a cracked scan into a solid model, scaled like the finished files.
+
+    bridge.glb is the closed surface. It cuts across real openings, like the space behind a figurine's neck, so
+    open_space.npz marks where the cameras saw straight past the piece.
+    """
+    factor = max(size_mm) / 1000 / before if size_mm else 1.0
+    cell = float((high - low).max()) / 128
+    counts = np.ceil((high - low) / cell).astype(int) + 1
+    grid = np.stack(np.meshgrid(*[np.arange(n) for n in counts], indexing="ij"), axis=-1).reshape(-1, 3) * cell + low
+    seen = np.concatenate([seen_through(part) for part in np.array_split(grid, 20)])
+    np.savez_compressed(work / "open_space.npz", seen=seen.reshape(counts), low=low * factor, cell=cell * factor)
+    trimesh.Trimesh(np.asarray(closed.vertices) * factor, closed.faces, process=False).export(work / "bridge.glb")
 
 
 # How far the AI model's roundest or flattest view may miss the photos' outlines (short side / long side) before the

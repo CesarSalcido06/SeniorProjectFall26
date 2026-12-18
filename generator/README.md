@@ -127,8 +127,11 @@ vertices (the rig step used to leave 5x the vertices), and names the embedded te
   (any subset) for the multi-view model; left/right are the object's own sides.
 - `GET /tasks/{id}` → `{"status": "PENDING|IN_PROGRESS|SUCCEEDED|FAILED", "progress": 0-100, "stage": "...", "seconds": 71.2, "faces": 40000, ...}`
 - `GET /tasks/{id}/files/model.glb`, `model.fbx`, `cutout.png`
-- `POST /tasks/{id}/rig` (on a finished generation task) → `{"result": "<rig task id>"}`; poll it like any task.
-  Files: `rigged.glb`, `rigged.fbx`. `501` if UniRig isn't installed.
+- `POST /tasks/{id}/rig` (on a finished generation or scan task). A measured scan is first turned into a closed,
+  textured copy by `tools/game_ready.py`, because a skeleton tears its cracks open and Unity's standard materials
+  don't show per-point colors. The scan's gap fill saves what that needs (`work/bridge.glb`, `work/open_space.npz`).
+  On the test doll the copy is within 2.3 mm of the true shape for 95% of its surface.
+  Returns `{"result": "<rig task id>"}`; poll it like any task. Files: `rigged.glb`, `rigged.fbx`. `501` if UniRig isn't installed.
 - `GET /health`
 
 Tasks are kept in memory: restarting the service forgets them (the backend then fails the job, and Retry works).
