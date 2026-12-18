@@ -4,80 +4,168 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Photo to 3D Asset</title>
-  <!-- Starter capture app wired to Firebase. Restyle freely: the Firebase logic is all in app.js. -->
-  <script type="module" src="https://unpkg.com/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
+  <!-- Capture app wired to Firebase. Restyle freely: the Firebase logic is all in app.js (see firebase/README.md). -->
   <style>
-    :root { --bg: #f4f5f7; --card: #fff; --text: #1d2330; --muted: #667085; --line: #d9dde5; --accent: #2563eb; --bad: #c0362c; --good: #15803d; }
+    :root { --bg: #f4f5f7; --card: #fff; --text: #1d2330; --muted: #667085; --line: #d9dde5; --accent: #2563eb; --bad: #c0362c; --good: #15803d; --warn-bg: #fff4d6; }
     @media (prefers-color-scheme: dark) {
-      :root { --bg: #11141a; --card: #1a1f28; --text: #e6e9ef; --muted: #98a2b3; --line: #2c3340; --accent: #6b9cff; --bad: #ff7b70; --good: #4ade80; }
+      :root { --bg: #11141a; --card: #1a1f28; --text: #e6e9ef; --muted: #98a2b3; --line: #2c3340; --accent: #6b9cff; --bad: #ff7b70; --good: #4ade80; --warn-bg: #3a3014; }
     }
     * { box-sizing: border-box; }
-    body { margin: 0; font: 15px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+    [hidden] { display: none !important; } /* the button styles below would otherwise show hidden buttons */
+    body { margin: 0; font: 16px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--text); }
     main { max-width: 720px; margin: 0 auto; padding: 16px; }
-    h1 { font-size: 20px; margin: 4px 0 2px; }
-    .muted { color: var(--muted); font-size: 13px; }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-top: 14px; }
-    label { display: block; font-weight: 600; margin: 10px 0 6px; }
-    input[type=file], select { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
-    .row { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
-    button { font: inherit; font-weight: 600; padding: 10px 16px; border-radius: 8px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
-    button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); padding: 6px 10px; font-size: 13px; margin-top: 6px; }
+    h1 { font-size: 21px; margin: 4px 0 2px; }
+    h2 { font-size: 17px; margin: 0 0 4px; }
+    .muted { color: var(--muted); font-size: 14px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-top: 14px; }
+    .banner { background: var(--warn-bg); border-radius: 10px; padding: 12px; margin-top: 12px; }
+    .field { display: block; font-weight: 600; margin: 14px 0 6px; }
+    input[type=number] { width: 100%; font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
+    /* Real file inputs stay on the page (some phones won't open a hidden one) but sit under the big buttons */
+    .file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+    .buttons { display: flex; gap: 10px; flex-wrap: wrap; }
+    .button, button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; font: inherit; font-weight: 600;
+      padding: 10px 18px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; cursor: pointer; text-align: center; }
+    .button.ghost, button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+    button.small { min-height: 36px; padding: 6px 12px; font-size: 14px; }
     button:disabled { opacity: .5; cursor: default; }
-    details { margin-top: 12px; }
+    .wide { width: 100%; margin-top: 16px; }
+    .choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--line); border-radius: 10px; margin-top: 8px; cursor: pointer; }
+    .choice input { margin-top: 4px; width: 20px; height: 20px; flex: none; }
+    .choice:has(input:checked) { border-color: var(--accent); }
+    .slots { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    .slot { border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+    .slot.done { border-color: var(--good); }
+    .slot-photo { aspect-ratio: 4 / 3; border-radius: 8px; background: var(--bg) center / cover no-repeat; display: flex; align-items: flex-end; margin-bottom: 4px; }
+    .slot-photo span { background: var(--card); border-radius: 6px; padding: 2px 6px; margin: 4px; font-weight: 600; font-size: 14px; }
+    .slot .buttons { gap: 6px; margin-top: 6px; }
+    .small-button { min-height: 40px; padding: 6px 10px; flex: 1; font-size: 15px; }
+    details { margin-top: 14px; }
     summary { cursor: pointer; font-weight: 600; }
-    .views label { font-weight: 400; }
-    #preview { max-width: 100%; max-height: 240px; border-radius: 8px; margin-top: 10px; display: none; }
-    #msg { margin-top: 10px; min-height: 1.4em; }
+    .thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .thumbs figure { margin: 0; text-align: center; font-size: 12px; color: var(--muted); }
+    .thumbs img { width: 76px; height: 76px; object-fit: cover; border-radius: 8px; display: block; }
+    .msg { margin-top: 10px; min-height: 1.4em; }
     .bad { color: var(--bad); } .good { color: var(--good); }
-    .job { padding: 12px 0; border-top: 1px solid var(--line); }
+    .job { padding: 14px 0; border-top: 1px solid var(--line); }
     .job:first-child { border-top: 0; }
     .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 6px 0; }
     .bar div { height: 100%; background: var(--accent); transition: width .4s; }
-    .files a { margin-right: 10px; font-size: 13px; color: var(--accent); overflow-wrap: anywhere; }
-    model-viewer { width: 100%; height: 280px; background: var(--bg); border-radius: 8px; margin-top: 8px; }
+    .files a { display: inline-block; margin: 4px 12px 4px 0; font-size: 14px; color: var(--accent); overflow-wrap: anywhere; }
+    model-viewer { width: 100%; height: 300px; background: var(--bg); border-radius: 8px; margin-top: 8px; display: block; }
   </style>
 </head>
 <body>
 <main>
   <h1>Photo to 3D Asset</h1>
-  <div class="muted" id="mode">Connecting…</div>
+  <div class="muted" id="mode">Starting…</div>
+  <div class="banner" id="inapp" hidden>
+    <b>Open this page in Chrome or Safari.</b> It looks like it's open inside another app, and those often won't let
+    you pick photos. Tap the app's menu (⋮ or the share button) and choose <i>Open in browser</i>.
+  </div>
+  <div class="banner bad" id="problem" hidden></div>
 
+  <!-- Quick model: 1 to 4 photos, the AI guesses the rest -->
   <form class="card" id="form">
-    <label for="photo-front">Front photo</label>
-    <input id="photo-front" type="file" accept="image/*" capture="environment" required>
-    <img id="preview" alt="Selected photo">
-    <details>
-      <summary>More angles (optional, better shape)</summary>
-      <div class="muted">Keep the object still and the same distance away. Walk around it a quarter turn at a time.</div>
-      <div class="views">
-        <label>Left side <span class="muted">(the object's left: step to your right)</span>
-          <input id="photo-left" type="file" accept="image/*" capture="environment"></label>
-        <label>Back
-          <input id="photo-back" type="file" accept="image/*" capture="environment"></label>
-        <label>Right side <span class="muted">(the object's right: step to your left)</span>
-          <input id="photo-right" type="file" accept="image/*" capture="environment"></label>
+    <h2>Quick model</h2>
+    <div class="muted">Four photos, one from each side. The AI fills in the rest, so the size isn't real. About 2 to 4 minutes.</div>
+
+    <span class="field">What is it?</span>
+    <label class="choice"><input type="radio" name="category" value="prop" required>
+      <span>An object<br><span class="muted">Stays still in the game: a cup, a chair, a toy car.</span></span></label>
+    <label class="choice"><input type="radio" name="category" value="character">
+      <span>A character<br><span class="muted">A person or figurine standing up. Gets a skeleton so it can move.</span></span></label>
+    <label class="choice"><input type="radio" name="category" value="creature">
+      <span>An animal or creature<br><span class="muted">Four legs, wings, a tail… Gets a skeleton so it can move.</span></span></label>
+
+    <span class="field">Four photos, one from each side</span>
+    <div class="muted">Keep the object still and the same distance away, and walk around it a quarter turn at a time.</div>
+    <div class="slots">
+      <div class="slot" id="slot-front">
+        <div class="slot-photo"><span>1. Front</span></div>
+        <div class="muted">Facing you</div>
+        <div class="buttons"><label class="button small-button" for="photo-front-camera">Take</label><label class="button ghost small-button" for="photo-front">Choose</label></div>
+        <input class="file" id="photo-front-camera" type="file" accept="image/*" capture="environment">
+        <input class="file" id="photo-front" type="file" accept="image/*">
       </div>
-    </details>
-    <label for="category">Category</label>
-    <select id="category">
-      <option value="auto">Auto (let the classifier decide)</option>
-      <option value="prop">Prop (static object, no rig)</option>
-      <option value="character">Character (gets a skeleton)</option>
-      <option value="creature">Creature (animal/monster, gets a skeleton)</option>
-    </select>
-    <div class="row">
-      <input id="force" type="checkbox">
-      <label for="force" style="margin:0;font-weight:400">Skip blur/lighting check</label>
+      <div class="slot" id="slot-left">
+        <div class="slot-photo"><span>2. Left</span></div>
+        <div class="muted">Its left side: step to your right</div>
+        <div class="buttons"><label class="button small-button" for="photo-left-camera">Take</label><label class="button ghost small-button" for="photo-left">Choose</label></div>
+        <input class="file" id="photo-left-camera" type="file" accept="image/*" capture="environment">
+        <input class="file" id="photo-left" type="file" accept="image/*">
+      </div>
+      <div class="slot" id="slot-back">
+        <div class="slot-photo"><span>3. Back</span></div>
+        <div class="muted">Walk behind it</div>
+        <div class="buttons"><label class="button small-button" for="photo-back-camera">Take</label><label class="button ghost small-button" for="photo-back">Choose</label></div>
+        <input class="file" id="photo-back-camera" type="file" accept="image/*" capture="environment">
+        <input class="file" id="photo-back" type="file" accept="image/*">
+      </div>
+      <div class="slot" id="slot-right">
+        <div class="slot-photo"><span>4. Right</span></div>
+        <div class="muted">Its right side: step to your left</div>
+        <div class="buttons"><label class="button small-button" for="photo-right-camera">Take</label><label class="button ghost small-button" for="photo-right">Choose</label></div>
+        <input class="file" id="photo-right-camera" type="file" accept="image/*" capture="environment">
+        <input class="file" id="photo-right" type="file" accept="image/*">
+      </div>
     </div>
-    <div class="row"><button id="submit" disabled>Upload &amp; generate</button></div>
-    <div id="msg" role="status"></div>
+
+    <label class="choice" style="margin-top:14px"><input id="force" type="checkbox">
+      <span>Skip the blur and lighting check<br><span class="muted">Only if a good photo keeps getting refused.</span></span></label>
+    <button id="submit" class="wide" disabled>Make the 3D model</button>
+    <div class="msg" id="msg" role="status"></div>
+  </form>
+
+  <!-- Accurate scan: many photos, measured with photogrammetry -->
+  <form class="card" id="scan-form">
+    <h2>Accurate scan</h2>
+    <div class="muted">Measures the real shape and size from many photos. Best for figurines and small parts. Takes 10 to 20 minutes.</div>
+    <details>
+      <summary>How to take the photos</summary>
+      <ul class="muted">
+        <li>Stand it on newspaper or another busy printed sheet, in soft light, with no flash.</li>
+        <li><b>Move the phone around it. Don't turn the object.</b></li>
+        <li>Take 30 to 50 photos in three circles: low, middle and high, with small steps between shots.</li>
+        <li>Fill at least a third of the frame, and keep the same zoom.</li>
+        <li>For a figurine you want to move, get photos between the arms and body and between the legs. Arms that touch the body don't bend well.</li>
+      </ul>
+    </details>
+    <div class="buttons" style="margin-top:12px">
+      <label class="button" for="scan-camera">Take photo</label>
+      <label class="button ghost" for="scan-library">Choose photos</label>
+    </div>
+    <input class="file" id="scan-camera" type="file" accept="image/*" capture="environment">
+    <input class="file" id="scan-library" type="file" accept="image/*" multiple>
+    <div style="margin-top:10px"><strong id="scan-count">0 photos</strong>
+      <button type="button" class="ghost small" id="scan-clear" hidden>Clear</button></div>
+    <label class="field" for="scan-longest">Longest side in mm <span class="muted">(sets the real size)</span></label>
+    <input id="scan-longest" type="number" inputmode="decimal" min="0.1" max="10000" step="0.1" placeholder="e.g. 120">
+    <label class="choice" style="margin-top:14px"><input id="scan-rig" type="checkbox">
+      <span>Rig it<br><span class="muted">Adds a skeleton so it can move in the game. For figurines and animals.</span></span></label>
+    <button id="scan-submit" class="wide" disabled>Upload and scan</button>
+    <div class="msg" id="scan-msg" role="status"></div>
   </form>
 
   <section class="card">
-    <strong>Your jobs</strong>
+    <h2>Your jobs</h2>
     <div id="jobs"><div class="muted">No jobs yet.</div></div>
   </section>
 </main>
-<script type="module" src="app.js"></script>
+<script>
+  // Plain script, so it runs even if the app's own code can't load
+  if (/FBAN|FBAV|Instagram|Snapchat|Line\/|Discord|TikTok|musical_ly|GSA\/|; wv\)/.test(navigator.userAgent)) {
+    document.getElementById("inapp").hidden = false;
+  }
+  setTimeout(function () {
+    if (!window.appStarted) {
+      var box = document.getElementById("problem");
+      box.hidden = false;
+      box.textContent = "The page didn't finish loading. Check your connection and reload. If it keeps happening, open it in Chrome or Safari, or turn off any content blocker for this site.";
+    }
+  }, 10000);
+</script>
+<!-- Bump ?v= on every change to app.js: a phone holding an old app.js with this new page breaks quietly -->
+<script type="module" src="app.js?v=2026-12-17d"></script>
 </body>
 </html>

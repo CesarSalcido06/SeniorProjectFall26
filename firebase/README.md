@@ -268,12 +268,17 @@ To test the deployed page against your local emulators, or a local page against 
 
 ## 8. Building on this
 
-- **Restyle the capture app:** change `public/capture/index.html` freely. Keep the element `id`s that
-  `app.js` uses (`photo-front`, `photo-left`, `photo-back`, `photo-right`, `category`, `force`, `submit`,
-  `msg`, `jobs`, `mode`, `preview`), or update `app.js` to match.
+- **Restyle the capture app:** change `public/capture/index.html` freely, but keep the element `id`s that `app.js`
+  uses: `mode`, `inapp`, `problem`, `form`, `slot-<side>`, `photo-<side>` and `photo-<side>-camera` for each of
+  `front`, `left`, `back` and `right` (all four are required), `force`, `submit`, `msg`, the `category` radio buttons, `scan-form`, `scan-library`,
+  `scan-camera`, `scan-count`, `scan-clear`, `scan-longest`, `scan-rig`, `scan-submit`, `scan-msg` and `jobs`.
+  Photos are shrunk on the phone before they're shown or sent (phones take 50 to 200 megapixel photos, which ran
+  them out of memory), and the 3D view only loads when someone taps *View in 3D*.
 - **Desktop hub:** use the Firebase JS SDK the same way `app.js` does, but list every job:
   `onSnapshot(collection(db, "jobs"), ...)`. Each document's fields are described at the top of
   `backend/app/firebase_sync.py`; `files[].path` is the Storage path to download (`getDownloadURL`).
+- **Accurate scans:** photos go to `uploads/<job id>/scan_0001.jpg` and up, and the document has `mode: "scan"`,
+  `photoCount` and `scan` (the options).
 - **Adding a field the app writes** (for example a job name): add it to the `setDoc` in `app.js` **and**
   to the `hasOnly([...])` list in `firestore.rules`. Otherwise the write is refused with
   `permission-denied`. Rule changes take effect in the emulators as soon as you save.

@@ -17,18 +17,40 @@ service cloud.firestore {
       // Any signed-in user can watch jobs: the phone shows its own, the desktop hub lists all of them
       allow read: if request.auth != null;
 
-      allow create: if request.auth != null
+      allow create: if isPhotoJob() || isScanJob();
+
+      // One model from four photos: front, left, back and right
+      function isPhotoJob() {
+        return request.auth != null
         && request.resource.data.keys().hasOnly(["status", "owner", "category", "force", "views", "originalName", "createdAt", "source"])
         && request.resource.data.status == "uploaded"
         && request.resource.data.owner == request.auth.uid
         && request.resource.data.category in ["auto", "prop", "character", "creature"]
         && request.resource.data.force is bool
         && request.resource.data.views is list
-        && request.resource.data.views.size() >= 1
-        && request.resource.data.views.size() <= 4
-        && request.resource.data.views.hasAll(["front"])
+        && request.resource.data.views.size() == 4  // all four sides are required
+        && request.resource.data.views.hasAll(["front", "left", "back", "right"])
         && request.resource.data.views.hasOnly(["front", "left", "back", "right"])
         && request.resource.data.createdAt == request.time;
+      }
+
+      // An accurate scan from many photos. "scan" holds its options (see backend/app/firebase_sync.py)
+      function isScanJob() {
+        let job = request.resource.data;
+        return request.auth != null
+        && job.keys().hasOnly(["status", "owner", "mode", "photoCount", "scan", "originalName", "createdAt", "source"])
+        && job.status == "uploaded"
+        && job.owner == request.auth.uid
+        && job.mode == "scan"
+        && job.photoCount is int && job.photoCount >= 8 && job.photoCount <= 120
+        && job.scan.keys().hasOnly(["longest_mm", "check_mm", "ai_depth", "ai_fill", "rig"])
+        && isSizeOrEmpty(job.scan.longest_mm) && isSizeOrEmpty(job.scan.check_mm)
+        && job.scan.ai_depth is bool && job.scan.ai_fill is bool && job.scan.rig is bool
+        && job.createdAt == request.time;
+      }
+      function isSizeOrEmpty(mm) {
+        return mm == null || (mm is number && mm > 0 && mm <= 10000);
+      }
 
       // People can clear their own finished jobs from the list (the backend keeps its copy)
       allow delete: if request.auth != null

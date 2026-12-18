@@ -30,15 +30,15 @@ to put it online as a team.
 
 | Part | Status |
 |---|---|
-| **Backend API** (`backend/`) | Working. Checks photo quality (blur, light, size), runs a job queue that picks up again after a restart, and stores every result. 32 automated tests. |
+| **Backend API** (`backend/`) | Working. Checks photo quality (blur, light, size), runs a job queue that picks up again after a restart, and stores every result. 41 automated tests (with the Firebase emulators running). |
 | **Phone test page** (served by the backend at `/`) | Working. Take or pick photos, choose quick model or accurate scan, watch progress, view and download the result. Bare on purpose: the polished apps replace it. |
 | **Quick model: one photo** | Working. Hunyuan3D-2 makes the shape and texture on a local GPU, in about 1 minute on an RTX 3060. |
-| **Quick model: several angles** | Working. Adding left, back or right photos uses the multi-view model, which sees the sides instead of guessing them. |
-| **Auto-rigging** | Working. UniRig adds a skeleton and skin weights for any body plan (people, animals, creatures), in about 2 more minutes. |
+| **Quick model: several angles** | Working. The capture app asks for all four sides (front, left, back, right), which uses the multi-view model, so it sees the sides instead of guessing them. |
+| **Auto-rigging** | Working. UniRig adds a skeleton and skin weights for any body plan (people, animals, creatures), in about 2 more minutes. Accurate scans can be rigged too: `generator/tools/game_ready.py` first rebuilds the scan as one closed, textured piece (within about 2 mm of the scan), so the rig doesn't tear it. |
 | **FBX export** | Working. Exports are checked with Autodesk's FBX SDK (`generator/tools/check_fbx.py`). |
 | **Accurate scan** (photogrammetry) | Working. COLMAP measures the object from 8+ photos; outlines, depth estimates and a gap fill cover the parts photos can't measure. You type the object's longest side to set the size. Every point of the model records whether it was measured or filled in, and if the photos can't support a measured model the result is labeled an estimate and the reason is given. Tested on rendered parts of known size and on a few real objects; a check against calipers on a real part is still to do. |
 | **Object classifier** | Working. You pick prop, character or creature by hand, or the backend asks any OpenAI-compatible vision model. |
-| **Firebase capture app + sync** (`firebase/`) | Working on the local Firebase emulators, for quick models. Not deployed to the live project yet: that's Part 5. Accurate scans don't go through Firebase yet (Part 7). |
+| **Firebase capture app + sync** (`firebase/`) | Live at https://senior-project-7c405.web.app/capture/ since Dec 17, 2026. Quick models (four photos, one from each side) and accurate scans, with rigging for characters, creatures and scans. Tested on Android Chrome and iPhone Safari engines and with a classmate's Galaxy S24; jobs run on the team PC, which has to be on. |
 | **Meshy** | The client is written and follows Meshy's documented API. Without a key the backend uses an offline mock, which is what the tests run against. |
 | **Desktop hub and Unity Editor package** | In progress (Daniel). Not in this repo yet. |
 
@@ -277,7 +277,8 @@ If only one side changes, the rules reject the write and the phone shows `permis
 
 | Task | Who | Notes |
 |---|---|---|
-| Accurate scans through Firebase | both | Today scans only work from the backend's own page. Agree on the job fields first (6.3): photo count, `longest_mm`, and the `ai_depth`/`ai_fill` switches. Then Cesar handles them in `firebase_sync.py`, and Daniel adds a multi-photo scan screen and the rules. |
+| Scanner crashes | Cesar | COLMAP crashed in 2 of the last full scans on Dec 17; the generator now retries once and keeps the crashed run's log (`crashed_scan.log`). Find the cause. |
+| Scans block the queue | both | A full scan holds the PC for about 25 minutes, and quick models wait behind it. |
 | Restyle the capture app | Daniel | Keep the element `id`s `app.js` uses, or update `app.js` to match (`firebase/README.md` section 8). |
 | Desktop hub | Daniel | Lists every job from Firestore and downloads the files (`firebase/README.md` section 8). |
 | Unity Editor package | Daniel | Imports `rigged.fbx` or `model.fbx`; `docs/API.md` says which to use for each category. |
