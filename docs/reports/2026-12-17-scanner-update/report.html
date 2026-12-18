@@ -1,0 +1,67 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Scanner Update: Nov 6 to Dec 17</title>
+<style>
+@page{size:letter;margin:0}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Helvetica Neue",Arial,sans-serif;color:#1a1a1a;font-size:9.8pt;line-height:1.3}
+.page{width:8.5in;height:11in;padding:0.4in 0.6in;page-break-after:always;overflow:hidden;position:relative}
+.page:last-child{page-break-after:auto}
+h1{font-size:21pt;margin:0 0 4pt}
+.sub{color:#555;margin:0 0 8pt}
+h2{font-size:12.5pt;margin:9pt 0 4pt;border-bottom:1.5px solid #222;padding-bottom:3pt}
+table{width:100%;border-collapse:collapse;font-size:9pt}
+th,td{border:1px solid #bbb;padding:4pt 5pt;text-align:left;vertical-align:top}
+th{background:#eee}
+ul{margin:2pt 0;padding-left:16pt}li{margin:2pt 0}
+p{margin:5pt 0}
+.figs{display:flex;flex-direction:column;align-items:center;gap:8pt}
+figure{margin:0;text-align:center}
+figure img{display:block;border-radius:4px;margin:0 auto}
+figcaption{font-size:9.5pt;color:#333;margin-top:3pt}
+.note{font-size:9pt;color:#555;margin:0 0 8pt}
+</style></head><body>
+<div class="page">
+<h1>Photo-to-3D Scanner: Update</h1>
+<p class="sub">Senior project, CSUN Fall 2026. The Nov 6 test objects run again on 2026-12-17.</p>
+<p>Our pipeline turns phone photos of a real object into a 3D game asset. On Nov 6 we fixed "Accurate scan" so it found the object instead of the table. Since then the scans can be rigged, the capture site is live, and the phone page was rebuilt. We ran the same three objects again with the same photos and typed sizes, with "Rig it" on, so the only difference is the code.</p>
+<h2>Results</h2>
+<p style="margin:0 0 6pt">Sizes were measured from the finished model files.</p>
+<table>
+<colgroup><col style="width:11%"><col style="width:7%"><col style="width:10%"><col style="width:17%"><col style="width:17%"><col style="width:18%"><col style="width:20%"></colgroup>
+<tr><th>Object</th><th>Photos</th><th>Typed longest side</th><th>Nov 6 (mm)</th><th>Dec 17 (mm)</th><th>Dec 17 is made from</th><th>Dec 17 rig</th></tr>
+<tr><td>Water bottle</td><td>21</td><td>241.3 mm</td><td>88.4 x 241.3 x 88.7</td><td>88.4 x 241.3 x 88.7</td><td>100% AI estimate</td><td>3 bones, one closed piece</td></tr>
+<tr><td>Box</td><td>18</td><td>114.3 mm</td><td>79.4 x 114.3 x 72.8<br>4 pieces, not closed</td><td>79.3 x 114.3 x 72.8<br>3 pieces, not closed</td><td>54.5% measured, 8.7% outline, 8.6% AI depth, 28.2% AI fill</td><td>6 bones on a rebuilt copy: one closed, textured piece, 79.0 x 114.4 x 73.1</td></tr>
+<tr><td>Teardrop</td><td>9</td><td>88.9 mm</td><td>50.0 x 88.9 x 50.0</td><td>50.0 x 88.9 x 50.0</td><td>100% AI estimate</td><td>6 bones, one closed piece</td></tr>
+</table>
+<p style="font-size:9.5pt">Scan plus rig on the team PC (RTX 3060): bottle 4 min, box 16 min, teardrop 5 min. On Nov 6 none of these could be rigged. Every rigged file passed Autodesk's FBX checker: texture, bones, every vertex weighted.</p>
+<h2>What changed</h2>
+<ul>
+<li><b>Scans can be rigged.</b> A measured scan has cracks and per-point colors, which a rig tears and Unity shows gray. Before rigging, it's rebuilt as one closed, textured piece of about 40,000 faces. On a rendered figurine of known shape the copy matched the true volume (127.8 cm³), with 95% of its surface within 2.3 mm. The measured scan is kept as it is.</li>
+<li><b>Rigging works on simple shapes.</b> UniRig crashed on skeletons with fewer than 4 bones (the bottle got 3). Fixed, and the install script applies the fix.</li>
+<li><b>The capture site is live</b> on Firebase. Phones upload photos, the team PC runs the job and sends the files back. Quick models, scans and rigging all work from the site.</li>
+<li><b>The phone page was rebuilt.</b> Photos are shrunk on the phone (full-size photos ran it out of memory). Quick models need all four sides, each with its own camera button and preview. It warns about in-app browsers and out-of-date copies.</li>
+<li><b>Fixes on the team PC.</b> Four-photo jobs no longer run out of graphics memory. The scanner retries once after a crash and keeps the log.</li>
+<li><b>Tests:</b> 41 pass, including Firebase (32 on Nov 6). <b>First real phone test:</b> a classmate's Miffy figurine, Galaxy S24, rigged with 10 bones in about 3.5 minutes.</li>
+</ul>
+<h2>What it doesn't show yet</h2>
+<ul>
+<li>The bottle and teardrop are still AI estimates. Same photos, which don't go all the way around, so the result can't change. A re-shoot with the object still and 30 to 50 photos hasn't been tried.</li>
+<li>The measured box still has cracks. Only the rigged copy is solid, and it's for animating, not measuring. The box went from 56.0% to 54.5% measured: 2 of 18 photos were thrown out.</li>
+<li>Rigging a box or bottle is only a demonstration: the bones run straight up the middle.</li>
+<li>No real-world accuracy number yet. The box still needs a ruler check against 79.3 x 72.8 mm.</li>
+<li>The scanner crashed in 2 of the full scans on Dec 17, cause unknown. A scan also holds the PC for up to about 25 minutes, and site jobs wait behind it.</li>
+</ul>
+</div>
+<div class="page">
+<h1 style="font-size:16pt;margin-bottom:2pt">Box: the measured scan, and its rigged copy</h1>
+<p class="note">Top: Nov 6. Middle: Dec 17 (front, side, back, below), same scale. The dark patches are cracks in the measured surface. Bottom: the Dec 17 rigged copy, rebuilt as one closed piece, with its 6 bones in orange.</p>
+<figure><img src="box.jpg" style="width:7.2in"><figcaption>Box, 18 photos, typed longest side 114.3 mm</figcaption></figure>
+</div>
+<div class="page">
+<h1 style="font-size:16pt;margin-bottom:2pt">Water bottle and teardrop (AI estimates)</h1>
+<p class="note">Same layout. Both came out the same as Nov 6, since the photos are the same. New: both are now rigged.</p>
+<div class="figs">
+<figure><img src="bottle.jpg" style="height:4.35in"><figcaption>Water bottle, 21 photos, typed longest side 241.3 mm, 3 bones</figcaption></figure>
+<figure><img src="teardrop.jpg" style="height:4.35in"><figcaption>Teardrop, 9 photos, typed longest side 88.9 mm, 6 bones</figcaption></figure>
+</div>
+</div>
+</body></html>

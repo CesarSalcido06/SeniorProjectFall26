@@ -42,6 +42,8 @@ to put it online as a team.
 | **Meshy** | The client is written and follows Meshy's documented API. Without a key the backend uses an offline mock, which is what the tests run against. |
 | **Desktop hub and Unity Editor package** | In progress (Daniel). Not in this repo yet. |
 
+Test reports: [Dec 17 scanner update](docs/reports/2026-12-17-scanner-update/README.md) (the Nov 6 bottle, box and teardrop run again, now rigged; PDF in the same folder).
+
 ### Example: a figurine photographed on a phone (Dec 17, 2026)
 
 A Miffy figurine, about 5 cm tall, photographed from four sides with a Galaxy S24 in Chrome and sent
