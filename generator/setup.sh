@@ -32,6 +32,11 @@ if [ ! -d vendor/UniRig ]; then
 fi
 git -C vendor/UniRig fetch -q origin "$UNIRIG_COMMIT" 2>/dev/null || true
 git -C vendor/UniRig checkout -q "$UNIRIG_COMMIT"
+# UniRig gives every vertex its 4 strongest bones and crashes when the skeleton has fewer than 4
+# (a plain bottle got 3 on Dec 17, 2026). Use at most as many as there are.
+sed -i 's/group_per_vertex=4,/group_per_vertex=min(4, J),/' vendor/UniRig/src/system/skin.py
+grep -q "group_per_vertex = min(group_per_vertex" vendor/UniRig/src/inference/merge.py || \
+  sed -i 's/^    vertex_group_reweight = vertex_group_reweight \/ vertex_group_reweight\[\.\.\., :group_per_vertex\]/    group_per_vertex = min(group_per_vertex, argsorted.shape[1])\n&/' vendor/UniRig/src/inference/merge.py
 [ -d .venv-unirig ] || uv venv --python 3.11 .venv-unirig
 uv pip install --python .venv-unirig/bin/python torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu124
 uv pip install --python .venv-unirig/bin/python -r requirements-unirig.txt
